@@ -1,0 +1,60 @@
+# Blue Moon — PostgreSQL local
+
+Môi trường phát triển cho đăng nhập, xem căn hộ, gán chủ lần đầu và chuyển chủ. Compose sử dụng bản schema từ ERD ở `../blue_moon_postgresql.sql`.
+
+## Khởi động
+
+Từ thư mục `database/local-db`, khi Docker đang chạy:
+
+```bash
+docker compose up -d --wait
+docker compose exec db psql -U blue_moon -d blue_moon
+```
+
+Lần đầu trên volume trống, PostgreSQL chạy schema gốc, migration `002_ownership_no_overlap.sql` rồi `seed.sql`. Các lần khởi động sau dùng lại volume. PostgreSQL nghe trên `127.0.0.1:55432`. Nếu cổng đã được dùng, sao chép `.env.example` thành `.env` và sửa `BLUE_MOON_DB_PORT`.
+
+Chuỗi kết nối mặc định cho backend chạy trên cùng máy:
+
+```dotenv
+DATABASE_URL=postgresql://blue_moon:blue_moon_local@127.0.0.1:55432/blue_moon
+```
+
+Tên database và schema đều là `blue_moon`. Dùng tên đầy đủ như `blue_moon.apartment` trong truy vấn SQL. Nếu sau này ORM yêu cầu cấu hình schema, đặt thành `blue_moon`. `blue_moon_local` là mật khẩu kết nối PostgreSQL của môi trường local.
+
+## Dữ liệu mẫu
+
+| Username | Vai trò | Trạng thái | Căn ban đầu |
+| --- | --- | --- | --- |
+| `admin` | `ADMIN` | `ACTIVE` | Tài khoản ban quản lý |
+| `hung` | `HOMEOWNER` | `ACTIVE` | A101, A102 |
+| `lan` | `HOMEOWNER` | `ACTIVE` | Chưa có căn |
+| `locked` | `HOMEOWNER` | `LOCKED` | Chưa có căn |
+
+Mật khẩu tài khoản app trong seed là `BlueMoonLocal!2026`. A103 chưa được gán chủ. A101 có một bản ghi cư trú để kiểm tra rằng chuyển chủ giữ nguyên người đang ở. Seed chạy lại sẽ điền dữ liệu mẫu còn thiếu và giữ lịch sử gán chủ đã phát sinh.
+
+Sau khi vào `psql`, kiểm tra trạng thái ban đầu:
+
+```sql
+SELECT a.apartment_number, u.username AS homeowner
+FROM blue_moon.apartment a
+LEFT JOIN blue_moon.current_apartment_ownership o USING (apartment_id)
+LEFT JOIN blue_moon.user_account u ON u.account_id = o.homeowner_account_id
+ORDER BY a.apartment_number;
+```
+
+Kết quả gồm A101 và A102 có chủ `hung`, A103 có chủ `NULL`.
+
+## Quy tắc trong database
+
+Migration 002 cấm hai khoảng gán chủ của cùng một căn giao nhau, kể cả các lần gán đã kết thúc. Khoảng hiệu lực có dạng `[effective_from, effective_until)`, nên lần gán cũ có thể kết thúc đúng mốc lần gán mới bắt đầu. Backend sau này vẫn cần kiểm tra quyền Admin, trạng thái và vai trò tài khoản nhận, phát hiện yêu cầu dựa trên lần gán cũ và thực hiện thao tác chuyển chủ trong một transaction.
+
+Nếu đã có sẵn PostgreSQL 18, cậu có thể áp cùng bộ SQL vào một **database local trống dành riêng cho Blue Moon** bằng lệnh sau từ thư mục này. Thay `DATABASE_URL` bằng chuỗi kết nối của database đó.
+
+```bash
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+  -f ../blue_moon_postgresql.sql \
+  -f migrations/002_ownership_no_overlap.sql \
+  -f seed.sql
+```
+
+Dừng Compose và giữ dữ liệu bằng `docker compose down`. Muốn thử lại ca dữ liệu gốc thì dùng một database/volume local trống. Init script của Compose chạy khi volume trống, và seed chạy lại sẽ giữ các lần chuyển chủ đã có.

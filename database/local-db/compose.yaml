@@ -1,0 +1,25 @@
+name: blue-moon-db-local
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: blue_moon
+      POSTGRES_USER: blue_moon
+      POSTGRES_PASSWORD: ${BLUE_MOON_DB_PASSWORD:-blue_moon_local}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    ports:
+      - "127.0.0.1:${BLUE_MOON_DB_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ../blue_moon_postgresql.sql:/docker-entrypoint-initdb.d/001_baseline.sql:ro
+      - ./migrations/002_ownership_no_overlap.sql:/docker-entrypoint-initdb.d/002_ownership_no_overlap.sql:ro
+      - ./seed.sql:/docker-entrypoint-initdb.d/900_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U blue_moon -d blue_moon"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres_data:
