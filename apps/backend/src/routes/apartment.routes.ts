@@ -1,0 +1,29 @@
+import express from "express";
+import {
+    getApartmentDetailController,
+    listApartmentsController,
+} from "../controllers/apartment.controller.ts";
+
+import { disableCaching } from "../middleware/disable-caching.ts";
+import { createRequireAuth } from "../middleware/require-auth.ts";
+import type { AuthService } from "../services/auth.service.ts";
+
+export function createApartmentRouter(authService: AuthService) {
+    const router = express.Router();
+    const requireAuth = createRequireAuth(authService);
+
+    router.get(
+        "/apartments",
+        disableCaching,
+        requireAuth,
+        listApartmentsController,
+    );
+    router.get(
+        "/apartments/:id",
+        disableCaching,
+        requireAuth,
+        getApartmentDetailController,
+    );
+
+    return router;
+}
