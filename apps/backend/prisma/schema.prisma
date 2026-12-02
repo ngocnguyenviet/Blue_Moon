@@ -1,0 +1,656 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  previewFeatures     = ["partialIndexes"]
+  importFileExtension = "ts"
+  moduleFormat        = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model alert {
+  alert_id                   BigInt                   @id @default(autoincrement())
+  invoice_id                 BigInt?
+  facility_status_history_id BigInt?
+  fire_event_id              BigInt?
+  alert_type                 String                   @db.VarChar(30)
+  title                      String                   @db.VarChar(250)
+  message                    String
+  severity                   String                   @db.VarChar(20)
+  triggered_at               DateTime                 @default(now()) @db.Timestamptz(6)
+  resolved_at                DateTime?                @db.Timestamptz(6)
+  facility_status_history    facility_status_history? @relation(fields: [facility_status_history_id], references: [history_id], onDelete: NoAction, onUpdate: NoAction)
+  fire_alert_event           fire_alert_event?        @relation(fields: [fire_event_id], references: [fire_event_id], onDelete: NoAction, onUpdate: NoAction)
+  invoice                    invoice?                 @relation(fields: [invoice_id], references: [invoice_id], onDelete: NoAction, onUpdate: NoAction)
+  alert_recipient            alert_recipient[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model alert_recipient {
+  alert_id        BigInt
+  account_id      BigInt
+  delivery_status String       @default("PENDING") @db.VarChar(20)
+  delivered_at    DateTime?    @db.Timestamptz(6)
+  read_at         DateTime?    @db.Timestamptz(6)
+  user_account    user_account @relation(fields: [account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  alert           alert        @relation(fields: [alert_id], references: [alert_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([alert_id, account_id])
+  @@index([account_id], map: "ix_alert_recipient_account")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model announcement {
+  announcement_id         BigInt        @id @default(autoincrement())
+  published_by_account_id BigInt?
+  title                   String        @db.VarChar(250)
+  content                 String
+  status                  String        @default("DRAFT") @db.VarChar(20)
+  published_at            DateTime?     @db.Timestamptz(6)
+  expires_at              DateTime?     @db.Timestamptz(6)
+  user_account            user_account? @relation(fields: [published_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model apartment {
+  apartment_id             BigInt                     @id @default(autoincrement())
+  apartment_number         String                     @unique @db.VarChar(30)
+  floor_number             Int
+  area                     Decimal                    @db.Decimal(12, 2)
+  bedroom_count            Int?
+  sale_status              String                     @default("UNSOLD") @db.VarChar(30)
+  handover_status          String                     @default("NOT_HANDED_OVER") @db.VarChar(30)
+  apartment_status_history apartment_status_history[]
+  invoice                  invoice[]
+  ownership_assignment     ownership_assignment?
+  parking_registration     parking_registration[]
+  residency                residency[]
+  service_request          service_request[]
+  utility_reading          utility_reading[]
+  visitor_visit            visitor_visit[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model apartment_status_history {
+  history_id             BigInt       @id @default(autoincrement())
+  apartment_id           BigInt
+  recorded_by_account_id BigInt
+  change_type            String       @db.VarChar(30)
+  previous_status        String?      @db.VarChar(30)
+  new_status             String       @db.VarChar(30)
+  changed_at             DateTime     @default(now()) @db.Timestamptz(6)
+  reason                 String?
+  apartment              apartment    @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account           user_account @relation(fields: [recorded_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([apartment_id, changed_at], map: "ix_apartment_status_history")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model business_household {
+  business_household_id     BigInt            @id @default(autoincrement())
+  representative_account_id BigInt?
+  business_name             String            @db.VarChar(200)
+  registration_number       String?           @unique @db.VarChar(80)
+  business_type             String            @db.VarChar(100)
+  contact_name              String            @db.VarChar(150)
+  contact_phone             String            @db.VarChar(30)
+  status                    String            @default("ACTIVE") @db.VarChar(30)
+  user_account              user_account?     @relation(fields: [representative_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  lease                     lease[]
+  service_request           service_request[]
+
+  @@index([representative_account_id], map: "ix_business_representative")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model commercial_unit {
+  commercial_unit_id BigInt  @id @default(autoincrement())
+  unit_code          String  @unique @db.VarChar(50)
+  floor_number       Int
+  area               Decimal @db.Decimal(12, 2)
+  operational_status String  @db.VarChar(50)
+  lease              lease[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model employee {
+  employee_id       BigInt             @id @default(autoincrement())
+  account_id        BigInt?            @unique
+  employee_code     String             @unique @db.VarChar(50)
+  full_name         String             @db.VarChar(150)
+  phone_number      String?            @db.VarChar(30)
+  job_title         String             @db.VarChar(100)
+  employment_status String             @default("ACTIVE") @db.VarChar(30)
+  hired_on          DateTime           @db.Date
+  left_on           DateTime?          @db.Date
+  user_account      user_account?      @relation(fields: [account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  shift_assignment  shift_assignment[]
+}
+
+model facility {
+  facility_id             BigInt                    @id @default(autoincrement())
+  facility_code           String                    @unique @db.VarChar(50)
+  facility_name           String                    @db.VarChar(150)
+  facility_type           String                    @db.VarChar(50)
+  location_description    String
+  current_status          String                    @db.VarChar(50)
+  installed_on            DateTime?                 @db.Date
+  facility_status_history facility_status_history[]
+}
+
+model facility_status_history {
+  history_id             BigInt       @id @default(autoincrement())
+  facility_id            BigInt
+  recorded_by_account_id BigInt
+  previous_status        String?      @db.VarChar(50)
+  new_status             String       @db.VarChar(50)
+  changed_at             DateTime     @default(now()) @db.Timestamptz(6)
+  note                   String?
+  alert                  alert[]
+  facility               facility     @relation(fields: [facility_id], references: [facility_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account           user_account @relation(fields: [recorded_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([facility_id, changed_at], map: "ix_facility_history")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model fee_rate {
+  fee_rate_id     BigInt    @id @default(autoincrement())
+  fee_type_id     BigInt    @unique(map: "uq_fee_rate_open", where: raw("(effective_until IS NULL)"))
+  unit            String    @db.VarChar(50)
+  unit_price      Decimal   @db.Decimal(18, 4)
+  effective_from  DateTime  @db.Date
+  effective_until DateTime? @db.Date
+  fee_type        fee_type  @relation(fields: [fee_type_id], references: [fee_type_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([fee_type_id, effective_from])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model fee_type {
+  fee_type_id  BigInt         @id @default(autoincrement())
+  fee_code     String         @unique @db.VarChar(50)
+  fee_name     String         @db.VarChar(150)
+  description  String?
+  status       String         @default("ACTIVE") @db.VarChar(20)
+  fee_rate     fee_rate?
+  invoice_item invoice_item[]
+}
+
+model fire_alert_event {
+  fire_event_id        BigInt   @id @default(autoincrement())
+  event_reference      String   @unique @db.VarChar(100)
+  source_type          String   @db.VarChar(50)
+  source_reference     String   @db.VarChar(150)
+  location_description String
+  detected_at          DateTime @db.Timestamptz(6)
+  received_at          DateTime @default(now()) @db.Timestamptz(6)
+  is_simulated         Boolean  @default(true)
+  alert                alert[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoice {
+  invoice_id           BigInt               @id @default(autoincrement())
+  apartment_id         BigInt?
+  lease_id             BigInt?
+  issued_by_account_id BigInt?
+  invoice_number       String               @unique @db.VarChar(80)
+  billing_period       DateTime             @db.Date
+  issued_at            DateTime?            @db.Timestamptz(6)
+  due_date             DateTime             @db.Date
+  document_status      String               @default("DRAFT") @db.VarChar(20)
+  alert                alert[]
+  apartment            apartment?           @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account         user_account?        @relation(fields: [issued_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  lease                lease?               @relation(fields: [lease_id], references: [lease_id], onDelete: NoAction, onUpdate: NoAction)
+  invoice_item         invoice_item[]
+  payment_allocation   payment_allocation[]
+
+  @@index([apartment_id, billing_period], map: "ix_invoice_apartment_period")
+  @@index([due_date], map: "ix_invoice_due", where: raw("((document_status)::text = 'ISSUED'::text)"))
+  @@index([lease_id, billing_period], map: "ix_invoice_lease_period")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoice_item {
+  invoice_item_id    BigInt           @id @default(autoincrement())
+  invoice_id         BigInt
+  fee_type_id        BigInt
+  utility_reading_id BigInt?
+  description        String
+  quantity           Decimal          @db.Decimal(18, 3)
+  unit               String           @db.VarChar(50)
+  unit_price         Decimal          @db.Decimal(18, 4)
+  line_amount        Decimal?         @default(dbgenerated("round((quantity * unit_price), 2)")) @db.Decimal(24, 2)
+  fee_type           fee_type         @relation(fields: [fee_type_id], references: [fee_type_id], onDelete: NoAction, onUpdate: NoAction)
+  invoice            invoice          @relation(fields: [invoice_id], references: [invoice_id], onDelete: NoAction, onUpdate: NoAction)
+  utility_reading    utility_reading? @relation(fields: [utility_reading_id], references: [reading_id], onDelete: NoAction, onUpdate: NoAction)
+  monthly_pass       monthly_pass?
+
+  @@index([invoice_id], map: "ix_invoice_item_invoice")
+  @@index([utility_reading_id], map: "ix_invoice_item_reading")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model lease {
+  lease_id              BigInt             @id @default(autoincrement())
+  business_household_id BigInt
+  commercial_unit_id    BigInt
+  contract_number       String             @unique @db.VarChar(80)
+  signed_on             DateTime?          @db.Date
+  start_date            DateTime           @db.Date
+  end_date              DateTime           @db.Date
+  monthly_rent          Decimal            @db.Decimal(18, 2)
+  deposit_amount        Decimal            @default(0) @db.Decimal(18, 2)
+  billing_day           Int                @db.SmallInt
+  status                String             @default("DRAFT") @db.VarChar(30)
+  invoice               invoice[]
+  business_household    business_household @relation(fields: [business_household_id], references: [business_household_id], onDelete: NoAction, onUpdate: NoAction)
+  commercial_unit       commercial_unit    @relation(fields: [commercial_unit_id], references: [commercial_unit_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([business_household_id], map: "ix_lease_business")
+  @@index([commercial_unit_id, start_date, end_date], map: "ix_lease_unit_dates")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model monthly_pass {
+  monthly_pass_id       BigInt               @id @default(autoincrement())
+  registration_id       BigInt
+  invoice_item_id       BigInt?              @unique
+  pass_number           String               @unique @db.VarChar(80)
+  valid_from            DateTime             @db.Timestamptz(6)
+  valid_until           DateTime             @db.Timestamptz(6)
+  administrative_status String               @default("ACTIVE") @db.VarChar(20)
+  invoice_item          invoice_item?        @relation(fields: [invoice_item_id], references: [invoice_item_id], onDelete: NoAction, onUpdate: NoAction)
+  parking_registration  parking_registration @relation(fields: [registration_id], references: [registration_id], onDelete: NoAction, onUpdate: NoAction)
+  parking_session       parking_session[]
+
+  @@index([registration_id], map: "ix_pass_registration")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model ownership_assignment {
+  assignment_id                                                         BigInt       @id @default(autoincrement())
+  apartment_id                                                          BigInt       @unique(map: "uq_ownership_open", where: raw("(effective_until IS NULL)"))
+  homeowner_account_id                                                  BigInt
+  created_by_account_id                                                 BigInt
+  effective_from                                                        DateTime     @db.Timestamptz(6)
+  effective_until                                                       DateTime?    @db.Timestamptz(6)
+  assignment_reason                                                     String?
+  ending_reason                                                         String?
+  apartment                                                             apartment    @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_ownership_assignment_created_by_account_idTouser_account user_account @relation("ownership_assignment_created_by_account_idTouser_account", fields: [created_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_ownership_assignment_homeowner_account_idTouser_account  user_account @relation("ownership_assignment_homeowner_account_idTouser_account", fields: [homeowner_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([apartment_id, effective_from], map: "ix_ownership_apartment_time")
+  @@index([homeowner_account_id], map: "ix_ownership_homeowner")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parking_area {
+  parking_area_id BigInt            @id @default(autoincrement())
+  area_code       String            @unique @db.VarChar(50)
+  area_name       String            @db.VarChar(150)
+  floor_label     String            @db.VarChar(50)
+  capacity        Int
+  status          String            @default("ACTIVE") @db.VarChar(30)
+  parking_session parking_session[]
+  parking_space   parking_space[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parking_registration {
+  registration_id                                                         BigInt         @id @default(autoincrement())
+  apartment_id                                                            BigInt
+  vehicle_id                                                              BigInt
+  submitted_by_account_id                                                 BigInt
+  reviewed_by_account_id                                                  BigInt?
+  submitted_at                                                            DateTime       @default(now()) @db.Timestamptz(6)
+  requested_start_date                                                    DateTime       @db.Date
+  status                                                                  String         @default("PENDING") @db.VarChar(20)
+  reviewed_at                                                             DateTime?      @db.Timestamptz(6)
+  review_note                                                             String?
+  ended_at                                                                DateTime?      @db.Timestamptz(6)
+  monthly_pass                                                            monthly_pass[]
+  apartment                                                               apartment      @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_parking_registration_reviewed_by_account_idTouser_account  user_account?  @relation("parking_registration_reviewed_by_account_idTouser_account", fields: [reviewed_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_parking_registration_submitted_by_account_idTouser_account user_account   @relation("parking_registration_submitted_by_account_idTouser_account", fields: [submitted_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  vehicle                                                                 vehicle        @relation(fields: [vehicle_id], references: [vehicle_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([apartment_id], map: "ix_registration_apartment")
+  @@index([vehicle_id], map: "ix_registration_vehicle")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parking_session {
+  parking_session_id                                                   BigInt               @id @default(autoincrement())
+  vehicle_id                                                           BigInt               @unique(map: "uq_vehicle_open_session", where: raw("(exit_time IS NULL)"))
+  parking_area_id                                                      BigInt
+  ticket_type_id                                                       BigInt
+  monthly_pass_id                                                      BigInt?
+  checked_in_by_account_id                                             BigInt
+  checked_out_by_account_id                                            BigInt?
+  entry_time                                                           DateTime             @default(now()) @db.Timestamptz(6)
+  exit_time                                                            DateTime?            @db.Timestamptz(6)
+  parking_fee                                                          Decimal?             @db.Decimal(18, 2)
+  collected_amount                                                     Decimal?             @db.Decimal(18, 2)
+  collection_method                                                    String?              @db.VarChar(50)
+  collected_at                                                         DateTime?            @db.Timestamptz(6)
+  receipt_number                                                       String?              @unique @db.VarChar(80)
+  user_account_parking_session_checked_in_by_account_idTouser_account  user_account         @relation("parking_session_checked_in_by_account_idTouser_account", fields: [checked_in_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_parking_session_checked_out_by_account_idTouser_account user_account?        @relation("parking_session_checked_out_by_account_idTouser_account", fields: [checked_out_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  monthly_pass                                                         monthly_pass?        @relation(fields: [monthly_pass_id], references: [monthly_pass_id], onDelete: NoAction, onUpdate: NoAction)
+  parking_area                                                         parking_area         @relation(fields: [parking_area_id], references: [parking_area_id], onDelete: NoAction, onUpdate: NoAction)
+  ticket_type                                                          ticket_type          @relation(fields: [ticket_type_id], references: [ticket_type_id], onDelete: NoAction, onUpdate: NoAction)
+  vehicle                                                              vehicle              @relation(fields: [vehicle_id], references: [vehicle_id], onDelete: NoAction, onUpdate: NoAction)
+  parking_space_usage                                                  parking_space_usage?
+
+  @@index([parking_area_id], map: "ix_parking_area_open_sessions", where: raw("(exit_time IS NULL)"))
+  @@index([monthly_pass_id], map: "ix_session_pass")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parking_space {
+  parking_space_id     BigInt               @id @default(autoincrement())
+  parking_area_id      BigInt
+  space_code           String               @db.VarChar(50)
+  allowed_vehicle_type String               @db.VarChar(50)
+  operational_status   String               @default("AVAILABLE") @db.VarChar(30)
+  map_x                Decimal              @db.Decimal(12, 3)
+  map_y                Decimal              @db.Decimal(12, 3)
+  parking_area         parking_area         @relation(fields: [parking_area_id], references: [parking_area_id], onDelete: NoAction, onUpdate: NoAction)
+  parking_space_usage  parking_space_usage?
+
+  @@unique([parking_area_id, space_code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parking_space_usage {
+  usage_id           BigInt          @id @default(autoincrement())
+  parking_session_id BigInt          @unique(map: "uq_session_open_space", where: raw("(released_at IS NULL)"))
+  parking_space_id   BigInt          @unique(map: "uq_space_open_usage", where: raw("(released_at IS NULL)"))
+  occupied_from      DateTime        @default(now()) @db.Timestamptz(6)
+  released_at        DateTime?       @db.Timestamptz(6)
+  parking_session    parking_session @relation(fields: [parking_session_id], references: [parking_session_id], onDelete: NoAction, onUpdate: NoAction)
+  parking_space      parking_space   @relation(fields: [parking_space_id], references: [parking_space_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([parking_session_id], map: "ix_usage_session")
+  @@index([parking_space_id], map: "ix_usage_space")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payment {
+  payment_id              BigInt               @id @default(autoincrement())
+  initiated_by_account_id BigInt
+  payment_reference       String               @unique @db.VarChar(100)
+  amount                  Decimal              @db.Decimal(18, 2)
+  payment_method          String               @db.VarChar(50)
+  status                  String               @default("PENDING") @db.VarChar(20)
+  initiated_at            DateTime             @default(now()) @db.Timestamptz(6)
+  confirmed_at            DateTime?            @db.Timestamptz(6)
+  expires_at              DateTime?            @db.Timestamptz(6)
+  provider_reference      String?              @db.VarChar(150)
+  failure_reason          String?
+  user_account            user_account         @relation(fields: [initiated_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  payment_allocation      payment_allocation[]
+
+  @@unique([payment_method, provider_reference])
+  @@index([initiated_by_account_id], map: "ix_payment_initiator")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payment_allocation {
+  allocation_id    BigInt  @id @default(autoincrement())
+  payment_id       BigInt
+  invoice_id       BigInt
+  allocated_amount Decimal @db.Decimal(18, 2)
+  invoice          invoice @relation(fields: [invoice_id], references: [invoice_id], onDelete: NoAction, onUpdate: NoAction)
+  payment          payment @relation(fields: [payment_id], references: [payment_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([payment_id, invoice_id])
+  @@index([invoice_id], map: "ix_allocation_invoice")
+}
+
+model permission {
+  permission_id   BigInt            @id @default(autoincrement())
+  permission_code String            @unique @db.VarChar(100)
+  permission_name String            @db.VarChar(150)
+  description     String?
+  role_permission role_permission[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model request_category {
+  category_id     BigInt            @id @default(autoincrement())
+  category_code   String            @unique @db.VarChar(50)
+  category_name   String            @db.VarChar(150)
+  description     String?
+  status          String            @default("ACTIVE") @db.VarChar(20)
+  service_request service_request[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model request_history {
+  history_id             BigInt          @id @default(autoincrement())
+  request_id             BigInt
+  recorded_by_account_id BigInt
+  action_type            String          @db.VarChar(50)
+  previous_status        String?         @db.VarChar(20)
+  new_status             String?         @db.VarChar(20)
+  response_content       String?
+  recorded_at            DateTime        @default(now()) @db.Timestamptz(6)
+  user_account           user_account    @relation(fields: [recorded_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  service_request        service_request @relation(fields: [request_id], references: [request_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([request_id, recorded_at], map: "ix_request_history")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model residency {
+  residency_id   BigInt    @id @default(autoincrement())
+  resident_id    BigInt    @unique(map: "uq_residency_open", where: raw("(move_out_date IS NULL)"))
+  apartment_id   BigInt
+  move_in_date   DateTime  @db.Date
+  move_out_date  DateTime? @db.Date
+  residency_type String    @db.VarChar(50)
+  note           String?
+  apartment      apartment @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  resident       resident  @relation(fields: [resident_id], references: [resident_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([apartment_id], map: "ix_residency_apartment")
+}
+
+model resident {
+  resident_id     BigInt     @id @default(autoincrement())
+  full_name       String     @db.VarChar(150)
+  date_of_birth   DateTime?  @db.Date
+  gender          String?    @db.VarChar(30)
+  phone_number    String?    @db.VarChar(30)
+  identity_number String?    @unique @db.VarChar(50)
+  residency       residency?
+}
+
+model role {
+  role_id         BigInt            @id @default(autoincrement())
+  role_code       String            @unique @db.VarChar(50)
+  role_name       String            @db.VarChar(100)
+  description     String?
+  role_permission role_permission[]
+  user_account    user_account[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model role_permission {
+  role_id       BigInt
+  permission_id BigInt
+  permission    permission @relation(fields: [permission_id], references: [permission_id], onDelete: NoAction, onUpdate: NoAction)
+  role          role       @relation(fields: [role_id], references: [role_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([role_id, permission_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model service_request {
+  request_id              BigInt              @id @default(autoincrement())
+  submitted_by_account_id BigInt
+  category_id             BigInt
+  apartment_id            BigInt?
+  business_household_id   BigInt?
+  request_number          String              @unique @db.VarChar(80)
+  title                   String              @db.VarChar(250)
+  description             String
+  submitted_at            DateTime            @default(now()) @db.Timestamptz(6)
+  current_status          String              @default("NEW") @db.VarChar(20)
+  closed_at               DateTime?           @db.Timestamptz(6)
+  request_history         request_history[]
+  apartment               apartment?          @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  business_household      business_household? @relation(fields: [business_household_id], references: [business_household_id], onDelete: NoAction, onUpdate: NoAction)
+  request_category        request_category    @relation(fields: [category_id], references: [category_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account            user_account        @relation(fields: [submitted_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([apartment_id], map: "ix_request_apartment")
+  @@index([business_household_id], map: "ix_request_business")
+  @@index([current_status, submitted_at], map: "ix_request_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model shift {
+  shift_id         BigInt             @id @default(autoincrement())
+  shift_name       String             @db.VarChar(100)
+  start_time       DateTime           @db.Time(6)
+  end_time         DateTime           @db.Time(6)
+  ends_next_day    Boolean            @default(false)
+  shift_assignment shift_assignment[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model shift_assignment {
+  shift_assignment_id   BigInt       @id @default(autoincrement())
+  employee_id           BigInt
+  shift_id              BigInt
+  created_by_account_id BigInt
+  work_date             DateTime     @db.Date
+  work_location         String       @db.VarChar(200)
+  status                String       @default("SCHEDULED") @db.VarChar(20)
+  assigned_at           DateTime     @default(now()) @db.Timestamptz(6)
+  note                  String?
+  user_account          user_account @relation(fields: [created_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  employee              employee     @relation(fields: [employee_id], references: [employee_id], onDelete: NoAction, onUpdate: NoAction)
+  shift                 shift        @relation(fields: [shift_id], references: [shift_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([employee_id, work_date, shift_id], map: "uq_employee_same_shift", where: raw("((status)::text <> 'CANCELLED'::text)"))
+}
+
+model ticket_type {
+  ticket_type_id  BigInt            @id @default(autoincrement())
+  ticket_code     String            @unique @db.VarChar(50)
+  ticket_name     String            @db.VarChar(100)
+  description     String?
+  parking_session parking_session[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model user_account {
+  account_id                                                                      BigInt                     @id @default(autoincrement())
+  role_id                                                                         BigInt
+  username                                                                        String                     @unique @db.VarChar(100)
+  password_hash                                                                   String
+  display_name                                                                    String                     @db.VarChar(150)
+  email                                                                           String                     @db.VarChar(254)
+  phone_number                                                                    String?                    @db.VarChar(30)
+  status                                                                          String                     @default("ACTIVE") @db.VarChar(20)
+  last_login_at                                                                   DateTime?                  @db.Timestamptz(6)
+  alert_recipient                                                                 alert_recipient[]
+  announcement                                                                    announcement[]
+  apartment_status_history                                                        apartment_status_history[]
+  business_household                                                              business_household[]
+  employee                                                                        employee?
+  facility_status_history                                                         facility_status_history[]
+  invoice                                                                         invoice[]
+  ownership_assignment_ownership_assignment_created_by_account_idTouser_account   ownership_assignment[]     @relation("ownership_assignment_created_by_account_idTouser_account")
+  ownership_assignment_ownership_assignment_homeowner_account_idTouser_account    ownership_assignment[]     @relation("ownership_assignment_homeowner_account_idTouser_account")
+  parking_registration_parking_registration_reviewed_by_account_idTouser_account  parking_registration[]     @relation("parking_registration_reviewed_by_account_idTouser_account")
+  parking_registration_parking_registration_submitted_by_account_idTouser_account parking_registration[]     @relation("parking_registration_submitted_by_account_idTouser_account")
+  parking_session_parking_session_checked_in_by_account_idTouser_account          parking_session[]          @relation("parking_session_checked_in_by_account_idTouser_account")
+  parking_session_parking_session_checked_out_by_account_idTouser_account         parking_session[]          @relation("parking_session_checked_out_by_account_idTouser_account")
+  payment                                                                         payment[]
+  request_history                                                                 request_history[]
+  service_request                                                                 service_request[]
+  shift_assignment                                                                shift_assignment[]
+  role                                                                            role                       @relation(fields: [role_id], references: [role_id], onDelete: NoAction, onUpdate: NoAction)
+  utility_reading                                                                 utility_reading[]
+  visitor_visit_visitor_visit_checked_in_by_account_idTouser_account              visitor_visit[]            @relation("visitor_visit_checked_in_by_account_idTouser_account")
+  visitor_visit_visitor_visit_checked_out_by_account_idTouser_account             visitor_visit[]            @relation("visitor_visit_checked_out_by_account_idTouser_account")
+
+  @@index([role_id], map: "ix_account_role")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model utility_reading {
+  reading_id             BigInt         @id @default(autoincrement())
+  apartment_id           BigInt
+  recorded_by_account_id BigInt
+  utility_type           String         @db.VarChar(20)
+  billing_period         DateTime       @db.Date
+  previous_reading       Decimal        @db.Decimal(18, 3)
+  current_reading        Decimal        @db.Decimal(18, 3)
+  consumption            Decimal?       @default(dbgenerated("(current_reading - previous_reading)")) @db.Decimal(18, 3)
+  recorded_at            DateTime       @default(now()) @db.Timestamptz(6)
+  note                   String?
+  invoice_item           invoice_item[]
+  apartment              apartment      @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account           user_account   @relation(fields: [recorded_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([apartment_id, utility_type, billing_period])
+}
+
+model vehicle {
+  vehicle_id           BigInt                 @id @default(autoincrement())
+  license_plate        String?                @unique @db.VarChar(30)
+  vehicle_type         String                 @db.VarChar(50)
+  brand                String?                @db.VarChar(100)
+  color                String?                @db.VarChar(50)
+  vehicle_tag          String?                @unique @db.VarChar(80)
+  parking_registration parking_registration[]
+  parking_session      parking_session?
+}
+
+model visitor {
+  visitor_id      BigInt          @id @default(autoincrement())
+  full_name       String          @db.VarChar(150)
+  phone_number    String?         @db.VarChar(30)
+  identity_number String?         @unique @db.VarChar(50)
+  visitor_visit   visitor_visit[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model visitor_visit {
+  visit_id                                                           BigInt        @id @default(autoincrement())
+  visitor_id                                                         BigInt
+  apartment_id                                                       BigInt
+  checked_in_by_account_id                                           BigInt
+  checked_out_by_account_id                                          BigInt?
+  visit_purpose                                                      String
+  entry_time                                                         DateTime      @default(now()) @db.Timestamptz(6)
+  exit_time                                                          DateTime?     @db.Timestamptz(6)
+  visitor_badge_number                                               String?       @db.VarChar(80)
+  note                                                               String?
+  apartment                                                          apartment     @relation(fields: [apartment_id], references: [apartment_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_visitor_visit_checked_in_by_account_idTouser_account  user_account  @relation("visitor_visit_checked_in_by_account_idTouser_account", fields: [checked_in_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  user_account_visitor_visit_checked_out_by_account_idTouser_account user_account? @relation("visitor_visit_checked_out_by_account_idTouser_account", fields: [checked_out_by_account_id], references: [account_id], onDelete: NoAction, onUpdate: NoAction)
+  visitor                                                            visitor       @relation(fields: [visitor_id], references: [visitor_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([apartment_id], map: "ix_visit_apartment")
+  @@index([visitor_id], map: "ix_visit_visitor")
+}
