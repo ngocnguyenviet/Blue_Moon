@@ -7,12 +7,13 @@ if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) {
 }
 
 const port = Number(process.env.PORT ?? 3000);
+const host = process.env.BIND_HOST ?? "127.0.0.1";
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be an integer between 1 and 65535.");
 }
 
 const app = createApp(Buffer.from(secret, "hex"));
-app.listen(port, "127.0.0.1").on("listening", () => {
-  console.log(`Backend listening at http://127.0.0.1:${port}`);
+app.listen(port, host).on("listening", () => {
+  console.log(`Backend listening at http://${host}:${port}`);
 });
