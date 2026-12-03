@@ -149,7 +149,11 @@ paths:
             operationId: getApartmentDetail
             tags: [Apartments]
             summary: Lấy chi tiết căn hộ
-            description: Áp dụng cùng phạm vi truy cập với API danh sách.
+            description: >
+                Áp dụng cùng phạm vi truy cập với API danh sách. Response cho ADMIN
+                có currentOwnership để xác định lần gán đang hiệu lực trước khi chuyển chủ.
+                Trường này là null khi căn chưa có lần gán đang hiệu lực và được bỏ qua
+                trong response cho HOMEOWNER.
             parameters:
                 - name: id
                   in: path
@@ -172,15 +176,44 @@ paths:
                                         {
                                             $ref: "#/components/schemas/ApartmentDetail",
                                         }
-                            example:
-                                data:
-                                    id: "101"
-                                    apartmentNumber: A101
-                                    floorNumber: 1
-                                    area: "72.00"
-                                    bedroomCount: 2
-                                    saleStatus: SOLD
-                                    handoverStatus: HANDED_OVER
+                            examples:
+                                homeowner:
+                                    summary: Chi tiết căn cho chủ nhà
+                                    value:
+                                        data:
+                                            id: "101"
+                                            apartmentNumber: A101
+                                            floorNumber: 1
+                                            area: "72.00"
+                                            bedroomCount: 2
+                                            saleStatus: SOLD
+                                            handoverStatus: HANDED_OVER
+                                adminAssigned:
+                                    summary: Chi tiết căn có chủ cho ban quản lý
+                                    value:
+                                        data:
+                                            id: "101"
+                                            apartmentNumber: A101
+                                            floorNumber: 1
+                                            area: "72.00"
+                                            bedroomCount: 2
+                                            saleStatus: SOLD
+                                            handoverStatus: HANDED_OVER
+                                            currentOwnership:
+                                                assignmentId: "17"
+                                                homeownerAccountId: "4"
+                                adminUnassigned:
+                                    summary: Chi tiết căn chưa có chủ cho ban quản lý
+                                    value:
+                                        data:
+                                            id: "103"
+                                            apartmentNumber: A103
+                                            floorNumber: 1
+                                            area: "58.00"
+                                            bedroomCount: 1
+                                            saleStatus: SOLD
+                                            handoverStatus: HANDED_OVER
+                                            currentOwnership: null
                 "400":
                     description: INVALID_APARTMENT_ID
                     content:
@@ -295,6 +328,119 @@ paths:
                             schema: { $ref: "#/components/schemas/Error" }
                 "500": { $ref: "#/components/responses/InternalError" }
 
+    /apartments/{id}/ownership-transfers:
+        post:
+            operationId: transferApartmentOwner
+            tags: [Apartments]
+            summary: Chuyển chủ căn hộ
+            description: >
+                Chỉ ADMIN được chuyển chủ cho một tài khoản HOMEOWNER đang hoạt động.
+                Lấy expectedAssignmentId từ currentOwnership.assignmentId trong API chi tiết căn hộ.
+                Backend kết thúc lần gán cũ và tạo lần gán mới tại cùng một thời điểm.
+                Quyền xem căn thay đổi sau khi chuyển thành công. Khi nhận OWNERSHIP_CHANGED,
+                tải lại chi tiết căn trước khi thử lại.
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  description: ID căn hộ từ API chi tiết. Giá trị tối đa là 9223372036854775807.
+                  schema: { type: string, pattern: "^[1-9][0-9]{0,18}$" }
+                  example: "101"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [expectedAssignmentId, homeownerAccountId, reason]
+                            properties:
+                                expectedAssignmentId:
+                                    type: string
+                                    pattern: "^[1-9][0-9]{0,18}$"
+                                    description: ID lần gán đang hiển thị cho ADMIN. Giá trị tối đa là 9223372036854775807.
+                                homeownerAccountId:
+                                    type: string
+                                    pattern: "^[1-9][0-9]{0,18}$"
+                                    description: ID tài khoản nhận căn. Giá trị tối đa là 9223372036854775807.
+                                reason:
+                                    type: string
+                                    description: Lý do lưu trong lịch sử, từ 1 đến 500 ký tự sau khi bỏ khoảng trắng hai đầu.
+                        example:
+                            expectedAssignmentId: "17"
+                            homeownerAccountId: "7"
+                            reason: Bàn giao căn hộ cho chủ mới.
+            responses:
+                "201":
+                    description: Đã kết thúc lần gán cũ và tạo lần gán mới.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data: { $ref: "#/components/schemas/OwnershipTransfer" }
+                            example:
+                                data:
+                                    id: "44"
+                                    previousAssignmentId: "17"
+                                    apartmentId: "101"
+                                    homeownerAccountId: "7"
+                                    createdByAccountId: "1"
+                                    effectiveFrom: "2026-12-03T07:00:00.000Z"
+                                    effectiveUntil: null
+                                    reason: Bàn giao căn hộ cho chủ mới.
+                "400":
+                    description: INVALID_APARTMENT_ID, INVALID_INPUT hoặc INVALID_JSON.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "401": { $ref: "#/components/responses/Unauthorized" }
+                "403":
+                    description: FORBIDDEN. Chỉ ADMIN được chuyển chủ.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "404":
+                    description: APARTMENT_NOT_FOUND. Căn hộ không tồn tại.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "409":
+                    description: >
+                        OWNERSHIP_CHANGED khi lần gán hiện tại thiếu hoặc đã thay đổi.
+                        SAME_HOMEOWNER khi tài khoản nhận là chủ hiện tại.
+                        OWNERSHIP_PERIOD_CONFLICT khi mốc chuyển không phù hợp với khoảng gán chủ.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                            examples:
+                                ownershipChanged:
+                                    value:
+                                        error:
+                                            code: OWNERSHIP_CHANGED
+                                            message: Reload the apartment and try again.
+                                sameHomeowner:
+                                    value:
+                                        error:
+                                            code: SAME_HOMEOWNER
+                                            message: The selected account already owns this apartment.
+                                periodConflict:
+                                    value:
+                                        error:
+                                            code: OWNERSHIP_PERIOD_CONFLICT
+                                            message: The transfer conflicts with an ownership period.
+                "413":
+                    description: PAYLOAD_TOO_LARGE. Body vượt 8 KB.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "422":
+                    description: INVALID_HOMEOWNER. Tài khoản nhận không tồn tại, không hoạt động hoặc sai vai trò.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "500": { $ref: "#/components/responses/InternalError" }
+
 components:
     securitySchemes:
         bearerAuth:
@@ -333,6 +479,13 @@ components:
                       bedroomCount: { type: [integer, "null"] }
                       saleStatus: { type: string }
                       handoverStatus: { type: string }
+                      currentOwnership:
+                          description: Chỉ trả cho ADMIN. Null khi căn chưa có lần gán đang hiệu lực.
+                          type: [object, "null"]
+                          required: [assignmentId, homeownerAccountId]
+                          properties:
+                              assignmentId: { type: string }
+                              homeownerAccountId: { type: string }
 
         InitialOwnershipAssignment:
             type: object
@@ -342,6 +495,19 @@ components:
                 apartmentId: { type: string }
                 homeownerAccountId: { type: string }
                 createdByAccountId: { type: string }
+                effectiveFrom: { type: string, format: date-time }
+                effectiveUntil: { type: "null" }
+                reason: { type: string }
+
+        OwnershipTransfer:
+            type: object
+            required: [id, previousAssignmentId, apartmentId, homeownerAccountId, createdByAccountId, effectiveFrom, effectiveUntil, reason]
+            properties:
+                id: { type: string, description: ID lần gán mới. }
+                previousAssignmentId: { type: string, description: ID lần gán đã kết thúc. }
+                apartmentId: { type: string }
+                homeownerAccountId: { type: string }
+                createdByAccountId: { type: string, description: ID tài khoản admin thực hiện. }
                 effectiveFrom: { type: string, format: date-time }
                 effectiveUntil: { type: "null" }
                 reason: { type: string }
