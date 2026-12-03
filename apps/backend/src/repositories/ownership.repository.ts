@@ -63,3 +63,117 @@ export function createInitialOwnership(input: InitialOwnershipInput) {
         },
     );
 }
+
+export function findCurrentOwnershipForApartment(
+    apartmentId: bigint,
+    at: Date,
+    db: Prisma.TransactionClient = prisma,
+) {
+    return db.ownership_assignment.findFirst({
+        where: {
+            apartment_id: apartmentId,
+            effective_from: { lte: at },
+            OR: [{ effective_until: null }, { effective_until: { gt: at } }],
+        },
+        select: {
+            assignment_id: true,
+            homeowner_account_id: true,
+            effective_from: true,
+        },
+    });
+}
+
+type TransferOwnershipInput = InitialOwnershipInput & {
+    expectedAssignmentId: bigint;
+};
+
+export function transferOwnership(input: TransferOwnershipInput) {
+    return prisma.$transaction(
+        async (tx) => {
+            const apartments = await tx.$queryRaw<{ apartment_id: bigint }[]>`
+                SELECT apartment_id
+                FROM blue_moon.apartment
+                WHERE apartment_id = ${input.apartmentId}
+                FOR UPDATE
+            `;
+
+            if (apartments.length === 0) {
+                return { kind: "apartment-not-found" } as const;
+            }
+
+            const effectiveAt = new Date();
+            const current = await findCurrentOwnershipForApartment(
+                input.apartmentId,
+                effectiveAt,
+                tx,
+            );
+
+            if (
+                !current ||
+                current.assignment_id !== input.expectedAssignmentId
+            ) {
+                return { kind: "ownership-changed" } as const;
+            }
+
+            if (current.homeowner_account_id === input.homeownerAccountId) {
+                return { kind: "same-homeowner" } as const;
+            }
+
+            const homeowner = await tx.user_account.findFirst({
+                where: {
+                    account_id: input.homeownerAccountId,
+                    status: "ACTIVE",
+                    role: { role_code: "HOMEOWNER" },
+                },
+                select: { account_id: true },
+            });
+
+            if (!homeowner) {
+                return { kind: "invalid-homeowner" } as const;
+            }
+
+            const futureAssignment = await tx.ownership_assignment.findFirst({
+                where: {
+                    apartment_id: input.apartmentId,
+                    effective_from: { gt: effectiveAt },
+                },
+                select: { assignment_id: true },
+            });
+
+            if (
+                current.effective_from.getTime() >= effectiveAt.getTime() ||
+                futureAssignment
+            ) {
+                return { kind: "ownership-period-conflict" } as const;
+            }
+
+            await tx.ownership_assignment.update({
+                where: { assignment_id: current.assignment_id },
+                data: {
+                    effective_until: effectiveAt,
+                    ending_reason: input.reason,
+                },
+            });
+
+            const assignment = await tx.ownership_assignment.create({
+                data: {
+                    apartment_id: input.apartmentId,
+                    homeowner_account_id: homeowner.account_id,
+                    created_by_account_id: input.createdByAccountId,
+                    effective_from: effectiveAt,
+                    effective_until: null,
+                    assignment_reason: input.reason,
+                },
+            });
+
+            return {
+                kind: "created",
+                assignment,
+                previousAssignmentId: current.assignment_id,
+            } as const;
+        },
+        {
+            isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        },
+    );
+}

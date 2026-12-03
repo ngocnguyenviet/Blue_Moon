@@ -5,6 +5,8 @@ import {
     findApartmentsForHomeowner,
 } from "../repositories/apartment.repository.ts";
 
+import { findCurrentOwnershipForApartment } from "../repositories/ownership.repository.ts";
+
 import type { HomeownerScope } from "../repositories/apartment.repository.ts";
 import type { UserProfile } from "./auth.service.ts";
 
@@ -72,13 +74,33 @@ export async function getApartmentDetail(user: UserProfile, rawId: unknown) {
         return { kind: "not-found" } as const;
     }
 
-    return {
-        kind: "ok",
-        data: {
-            ...toApartmentSummary(row),
-            bedroomCount: row.bedroom_count,
-            saleStatus: row.sale_status,
-            handoverStatus: row.handover_status,
-        },
-    } as const;
+    const data = {
+        ...toApartmentSummary(row),
+        bedroomCount: row.bedroom_count,
+        saleStatus: row.sale_status,
+        handoverStatus: row.handover_status,
+    };
+
+    if (user.role === "ADMIN") {
+        const current = await findCurrentOwnershipForApartment(
+            apartmentId,
+            new Date(),
+        );
+
+        return {
+            kind: "ok",
+            data: {
+                ...data,
+                currentOwnership: current
+                    ? {
+                          assignmentId: current.assignment_id.toString(),
+                          homeownerAccountId:
+                              current.homeowner_account_id.toString(),
+                      }
+                    : null,
+            },
+        } as const;
+    }
+
+    return { kind: "ok", data } as const;
 }

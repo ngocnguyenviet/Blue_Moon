@@ -5,7 +5,10 @@ import {
     getApartments,
     getApartmentDetail,
 } from "../services/apartment.services.ts";
-import { assignInitialOwner } from "../services/ownership.service.ts";
+import {
+    assignInitialOwner,
+    transferApartmentOwner,
+} from "../services/ownership.service.ts";
 
 export const listApartmentsController: AuthenticatedHandler = async (
     _request,
@@ -111,6 +114,79 @@ export const assignInitialOwnerController: AuthenticatedHandler = async (
                 409,
                 "APARTMENT_ALREADY_ASSIGNED",
                 "The apartment already has an ownership assignment.",
+            );
+        case "invalid-homeowner":
+            return sendError(
+                response,
+                422,
+                "INVALID_HOMEOWNER",
+                "Select an active homeowner account.",
+            );
+    }
+};
+
+export const transferApartmentOwnerController: AuthenticatedHandler = async (
+    request,
+    response,
+) => {
+    const result = await transferApartmentOwner(
+        response.locals.user,
+        request.params.id,
+        request.body,
+    );
+
+    switch (result.kind) {
+        case "created":
+            response.status(201).json({ data: result.data });
+            return;
+        case "forbidden":
+            return sendError(
+                response,
+                403,
+                "FORBIDDEN",
+                "Only admins can transfer ownership.",
+            );
+        case "invalid-apartment-id":
+            return sendError(
+                response,
+                400,
+                "INVALID_APARTMENT_ID",
+                "Apartment ID is invalid.",
+            );
+        case "invalid-input":
+            return sendError(
+                response,
+                400,
+                "INVALID_INPUT",
+                "Transfer details are invalid.",
+            );
+        case "apartment-not-found":
+            return sendError(
+                response,
+                404,
+                "APARTMENT_NOT_FOUND",
+                "Apartment was not found.",
+            );
+        case "ownership-changed":
+            return sendError(
+                response,
+                409,
+                "OWNERSHIP_CHANGED",
+                "Reload the apartment and try again.",
+            );
+        case "same-homeowner":
+            return sendError(
+                response,
+                409,
+                "SAME_HOMEOWNER",
+                "The selected account already owns this apartment.",
+            );
+        case "ownership-period-conflict":
+            return sendError(
+                response,
+                409,
+                "OWNERSHIP_PERIOD_CONFLICT",
+                "The transfer conflicts with an ownership period.",
             );
         case "invalid-homeowner":
             return sendError(
