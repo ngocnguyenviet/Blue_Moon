@@ -5,6 +5,7 @@ import {
     getApartments,
     getApartmentDetail,
 } from "../services/apartment.services.ts";
+import { assignInitialOwner } from "../services/ownership.service.ts";
 
 export const listApartmentsController: AuthenticatedHandler = async (
     _request,
@@ -59,5 +60,64 @@ export const getApartmentDetailController: AuthenticatedHandler = async (
         case "ok":
             response.json({ data: result.data });
             return;
+    }
+};
+
+export const assignInitialOwnerController: AuthenticatedHandler = async (
+    request,
+    response,
+) => {
+    const result = await assignInitialOwner(
+        response.locals.user,
+        request.params.id,
+        request.body,
+    );
+
+    switch (result.kind) {
+        case "created":
+            response.status(201).json({ data: result.data });
+            return;
+        case "forbidden":
+            return sendError(
+                response,
+                403,
+                "FORBIDDEN",
+                "You cannot assign an apartment owner.",
+            );
+        case "invalid-apartment-id":
+            return sendError(
+                response,
+                400,
+                "INVALID_APARTMENT_ID",
+                "Apartment ID is invalid",
+            );
+        case "invalid-input":
+            return sendError(
+                response,
+                400,
+                "INVALID_INPUT",
+                "Enter a valid homeowner account ID and a reason of 1 to 500 characters.",
+            );
+        case "apartment-not-found":
+            return sendError(
+                response,
+                404,
+                "APARTMENT_NOT_FOUND",
+                "Apartment was not found",
+            );
+        case "already-assigned":
+            return sendError(
+                response,
+                409,
+                "APARTMENT_ALREADY_ASSIGNED",
+                "The apartment already has an ownership assignment.",
+            );
+        case "invalid-homeowner":
+            return sendError(
+                response,
+                422,
+                "INVALID_HOMEOWNER",
+                "Select an active homeowner account.",
+            );
     }
 };
