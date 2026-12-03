@@ -207,6 +207,94 @@ paths:
                                     }
                 "500": { $ref: "#/components/responses/InternalError" }
 
+    /apartments/{id}/ownership-assignments:
+        post:
+            operationId: assignInitialOwner
+            tags: [Apartments]
+            summary: Gán chủ lần đầu cho căn hộ
+            description: >
+                Chỉ ADMIN được thực hiện với căn hộ chưa từng có bản ghi gán chủ.
+                Người nhận phải có vai trò HOMEOWNER và đang hoạt động.
+                Quyền xem căn hộ có hiệu lực cho người nhận sau khi gán thành công.
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  description: ID căn hộ từ API danh sách. Giá trị tối đa là 9223372036854775807.
+                  schema:
+                      type: string
+                      pattern: "^[1-9][0-9]{0,18}$"
+                  example: "103"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [homeownerAccountId, reason]
+                            properties:
+                                homeownerAccountId:
+                                    type: string
+                                    pattern: "^[1-9][0-9]{0,18}$"
+                                    description: ID tài khoản chủ nhà. Giá trị tối đa là 9223372036854775807.
+                                reason:
+                                    type: string
+                                    description: Lý do gán chủ, từ 1 đến 500 ký tự sau khi bỏ khoảng trắng đầu và cuối.
+                        example:
+                            homeownerAccountId: "7"
+                            reason: Bàn giao căn hộ cho chủ nhà.
+            responses:
+                "201":
+                    description: Đã tạo bản ghi gán chủ lần đầu.
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data: { $ref: "#/components/schemas/InitialOwnershipAssignment" }
+                            example:
+                                data:
+                                    id: "34"
+                                    apartmentId: "103"
+                                    homeownerAccountId: "7"
+                                    createdByAccountId: "1"
+                                    effectiveFrom: "2026-12-03T06:00:00.000Z"
+                                    effectiveUntil: null
+                                    reason: Bàn giao căn hộ cho chủ nhà.
+                "400":
+                    description: INVALID_APARTMENT_ID, INVALID_INPUT hoặc INVALID_JSON.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "401": { $ref: "#/components/responses/Unauthorized" }
+                "403":
+                    description: FORBIDDEN. Tài khoản hiện tại không phải ADMIN.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "404":
+                    description: APARTMENT_NOT_FOUND. Căn hộ không tồn tại.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "409":
+                    description: APARTMENT_ALREADY_ASSIGNED. Căn hộ đã có lịch sử gán chủ.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "413":
+                    description: PAYLOAD_TOO_LARGE. Body vượt 8 KB.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "422":
+                    description: INVALID_HOMEOWNER. Tài khoản nhận không tồn tại, không hoạt động hoặc sai vai trò.
+                    content:
+                        application/json:
+                            schema: { $ref: "#/components/schemas/Error" }
+                "500": { $ref: "#/components/responses/InternalError" }
+
 components:
     securitySchemes:
         bearerAuth:
@@ -245,6 +333,18 @@ components:
                       bedroomCount: { type: [integer, "null"] }
                       saleStatus: { type: string }
                       handoverStatus: { type: string }
+
+        InitialOwnershipAssignment:
+            type: object
+            required: [id, apartmentId, homeownerAccountId, createdByAccountId, effectiveFrom, effectiveUntil, reason]
+            properties:
+                id: { type: string }
+                apartmentId: { type: string }
+                homeownerAccountId: { type: string }
+                createdByAccountId: { type: string }
+                effectiveFrom: { type: string, format: date-time }
+                effectiveUntil: { type: "null" }
+                reason: { type: string }
 
         Error:
             type: object

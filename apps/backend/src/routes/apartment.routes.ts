@@ -2,6 +2,7 @@ import express from "express";
 import {
     getApartmentDetailController,
     listApartmentsController,
+    assignInitialOwnerController,
 } from "../controllers/apartment.controller.ts";
 
 import { disableCaching } from "../middleware/disable-caching.ts";
@@ -23,6 +24,14 @@ export function createApartmentRouter(authService: AuthService) {
         disableCaching,
         requireAuth,
         getApartmentDetailController,
+    );
+
+    router.post(
+        "/apartments/:id/ownership-assignments",
+        disableCaching,
+        requireAuth,
+        express.json({ limit: "8kb" }),
+        assignInitialOwnerController,
     );
 
     return router;
